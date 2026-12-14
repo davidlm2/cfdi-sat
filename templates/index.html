@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Registro mensual · CFDI SAT{% endblock %}
+{% block body %}
+<h1>Registro mensual {{ anio }}</h1>
+
+<div class="card">
+  <form method="get" class="row">
+    <div><label>Año</label>
+      <select name="anio" onchange="this.form.submit()">
+        {% for y in anios %}<option value="{{ y }}" {{ 'selected' if y == anio }}>{{ y }}</option>{% endfor %}
+      </select></div>
+    <span class="muted small">Cada celda muestra cuántos CFDIs hay guardados y su estado frente al SAT. Clic para ver el detalle.</span>
+  </form>
+</div>
+
+{% if not rfcs %}
+  <div class="card">Aún no hay RFC registrados. <a href="{{ url_for('rfcs') }}">Agrega la e.firma de tu primer RFC</a>.</div>
+{% else %}
+<div class="card scroll">
+  <table class="mx">
+    <thead><tr><th>RFC</th><th></th>{% for m in MESES %}<th style="text-align:center">{{ m }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for f in filas %}
+      <tr>
+        <td><b>{{ f.rfc.rfc }}</b>{% if loop.index0 % 2 == 0 %}<div class="muted small">{{ f.rfc.nombre }}</div>{% endif %}</td>
+        <td class="muted">{{ f.direccion|capitalize }}</td>
+        {% for c in f.celdas %}
+        <td class="c s-{{ c.estado }}" title="{{ ESTADOS[c.estado] }}{{ ' — ' ~ c.mensaje if c.mensaje }}">
+          <a href="{{ url_for('cfdis', rfc_id=f.rfc.id, direccion=f.direccion, anio=anio, mes=c.mes) }}">
+            {% if c.n %}<span class="n">{{ c.n }}</span><div class="t">${{ '{:,.0f}'.format(c.total or 0) }}</div>
+            {% else %}<span class="t">{{ ESTADOS[c.estado] if c.estado != 'pendiente' else '·' }}</span>{% endif %}
+          </a>
+        </td>
+        {% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Descargar del SAT</h2>
+  <form method="post" action="{{ url_for('sync_post') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="anio" value="{{ anio }}">
+    <div class="row">
+      <div><label>RFC</label>
+        {% for r in rfcs %}<label class="chk"><input type="checkbox" name="rfc_id" value="{{ r.id }}" checked> {{ r.rfc }}</label>{% endfor %}
+      </div>
+      <div><label>Tipo</label>
+        <label class="chk"><input type="checkbox" name="direccion" value="emitidos" checked> Emitidos</label>
+        <label class="chk"><input type="checkbox" name="direccion" value="recibidos" checked> Recibidos</label>
+      </div>
+      <div><label>Del mes</label>
+        <select name="mes_desde">{% for m in MESES %}<option value="{{ loop.index }}">{{ m }}</option>{% endfor %}</select></div>
+      <div><label>Al mes</label>
+        <select name="mes_hasta">{% for m in MESES %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == mes_actual }}>{{ m }}</option>{% endfor %}</select></div>
+      <div><label class="chk"><input type="checkbox" name="forzar"> Volver a solicitar meses ya descargados</label></div>
+      <button>Solicitar al SAT ({{ anio }})</button>
+    </div>
+    <p class="muted small" style="margin-bottom:0">El SAT procesa cada solicitud de forma asíncrona (de minutos a varias horas). Deja la app abierta: verifica sola cada minuto y guarda los XML cuando estén listos. El SAT limita a 2 las solicitudes idénticas de por vida, así que usa «volver a solicitar» solo si hace falta.</p>
+  </form>
+</div>
+{% endif %}
+
+{% if activas %}
+<script>
+// Recarga sola mientras haya solicitudes en curso, salvo que estés editando el formulario.
+let tocado=false;document.addEventListener('input',()=>tocado=true);
+setTimeout(()=>{if(!tocado)location.reload()},30000);
+</script>
+{% endif %}
+{% endblock %}

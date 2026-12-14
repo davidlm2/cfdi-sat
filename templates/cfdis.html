@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}CFDIs · CFDI SAT{% endblock %}
+{% block body %}
+<h1>CFDIs guardados</h1>
+
+<div class="card">
+  <form method="get">
+    <div class="row">
+      <div><label>RFC</label><select name="rfc_id"><option value="">Todos</option>
+        {% for r in lista_rfcs %}<option value="{{ r.id }}" {{ 'selected' if a.get('rfc_id') == r.id|string }}>{{ r.rfc }}</option>{% endfor %}</select></div>
+      <div><label>Tipo</label><select name="direccion"><option value="">Emitidos y recibidos</option>
+        <option value="emitidos" {{ 'selected' if a.get('direccion') == 'emitidos' }}>Emitidos</option>
+        <option value="recibidos" {{ 'selected' if a.get('direccion') == 'recibidos' }}>Recibidos</option></select></div>
+      <div><label>Año</label><input name="anio" type="number" style="width:80px" value="{{ a.get('anio','') }}"></div>
+      <div><label>Mes</label><select name="mes"><option value="">Todos</option>
+        {% for m in MESES %}<option value="{{ loop.index }}" {{ 'selected' if a.get('mes') == loop.index|string }}>{{ m }}</option>{% endfor %}</select></div>
+      <div><label>Desde</label><input type="date" name="desde" value="{{ a.get('desde','') }}"></div>
+      <div><label>Hasta</label><input type="date" name="hasta" value="{{ a.get('hasta','') }}"></div>
+      <div><label>Comprobante</label><select name="tipo"><option value="">Todos</option>
+        {% for k, v in TIPOS.items() %}<option value="{{ k }}" {{ 'selected' if a.get('tipo') == k }}>{{ k }} · {{ v }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div><label>Emisor (RFC o nombre)</label><input name="emisor" value="{{ a.get('emisor','') }}"></div>
+      <div><label>Receptor (RFC o nombre)</label><input name="receptor" value="{{ a.get('receptor','') }}"></div>
+      <div><label>UUID</label><input name="uuid" value="{{ a.get('uuid','') }}"></div>
+      <div><label>Total MXN mín.</label><input name="min_total" style="width:100px" value="{{ a.get('min_total','') }}"></div>
+      <div><label>Total MXN máx.</label><input name="max_total" style="width:100px" value="{{ a.get('max_total','') }}"></div>
+      <div><label>Moneda</label><select name="moneda"><option value="">Todas</option>
+        {% for m in monedas %}<option {{ 'selected' if a.get('moneda') == m }}>{{ m }}</option>{% endfor %}</select></div>
+      <div><label>Método pago</label><select name="metodo_pago"><option value="">Todos</option>
+        <option {{ 'selected' if a.get('metodo_pago') == 'PUE' }}>PUE</option><option {{ 'selected' if a.get('metodo_pago') == 'PPD' }}>PPD</option></select></div>
+      <div><label>Complemento</label><input name="complemento" style="width:110px" placeholder="Pagos20" value="{{ a.get('complemento','') }}"></div>
+      <div><label>Buscar</label><input name="q" placeholder="serie, folio, nombre…" value="{{ a.get('q','') }}"></div>
+      <button>Filtrar</button>
+      <a class="btn sec" href="{{ url_for('cfdis') }}">Limpiar</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div><b>{{ total_n }}</b> CFDIs con estos filtros</div>
+    <div>
+      <span class="muted small">Exportar los {{ total_n }} resultados:</span>
+      <a class="btn sec" href="{{ url_for('cfdis_exportar', fmt='zip', **qs) }}">XML originales (.zip)</a>
+      <a class="btn sec" href="{{ url_for('cfdis_exportar', fmt='xml', **qs) }}">Resumen en un XML</a>
+      <a class="btn sec" href="{{ url_for('cfdis_exportar', fmt='csv', **qs) }}">CSV (Excel)</a>
+    </div>
+  </div>
+  {% if resumen %}
+  <table style="margin-top:10px;max-width:760px">
+    <thead><tr><th>Comprobante</th><th class="num">CFDIs</th><th class="num">Subtotal</th><th class="num">IVA trasl.</th><th class="num">Retenciones</th><th class="num">Total MXN</th></tr></thead>
+    <tbody>
+    {% for r in resumen %}
+      <tr><td>{{ r.tipo }} · {{ TIPOS.get(r.tipo, '') }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.subtotal|money }}</td>
+          <td class="num">{{ r.iva|money }}</td><td class="num">{{ r.retenciones|money }}</td><td class="num">{{ r.total|money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="card scroll">
+  <table>
+    <thead><tr>
+      {% macro th(col, label, cls='') %}
+        <th class="{{ cls }}"><a href="{{ url_for('cfdis', **dict(qs, orden=col, dir=('asc' if qs.get('orden') == col and qs.get('dir') != 'asc' else 'desc'))) }}" style="color:inherit;text-decoration:none">{{ label }}{{ ' ↕' if qs.get('orden', 'fecha') == col }}</a></th>
+      {% endmacro %}
+      {{ th('fecha', 'Fecha') }}<th>RFC</th><th>Tipo</th><th>Cmp</th>{{ th('emisor', 'Emisor') }}{{ th('receptor', 'Receptor') }}<th>Serie/Folio</th><th>Pago</th>
+      <th class="num">Subtotal</th><th class="num">IVA</th>{{ th('total', 'Total', 'num') }}<th>UUID</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for c in filas %}
+      <tr>
+        <td class="small">{{ c.fecha[:10] }}</td>
+        <td class="small">{{ c.rfc_propio }}<div class="muted">{{ c.direccion[:-1]|capitalize }}</div></td>
+        <td>{{ c.tipo_comprobante }}</td>
+        <td class="small muted">{{ c.complementos }}</td>
+        <td>{{ c.emisor_nombre }}<div class="muted small">{{ c.emisor_rfc }}</div></td>
+        <td>{{ c.receptor_nombre }}<div class="muted small">{{ c.receptor_rfc }}</div></td>
+        <td class="small">{{ c.serie }} {{ c.folio }}</td>
+        <td class="small">{{ c.metodo_pago }} {{ c.forma_pago }}</td>
+        <td class="num">{{ c.subtotal|money }}</td><td class="num">{{ c.iva_trasladado|money }}</td>
+        <td class="num">{{ c.total|money }}{% if c.moneda != 'MXN' %}<div class="muted small">{{ c.moneda }} · ${{ c.total_mxn|money }}</div>{% endif %}</td>
+        <td class="small" style="font-family:ui-monospace,monospace">{{ c.uuid[:8] }}…</td>
+        <td class="small">
+          <a href="{{ url_for('cfdi_xml', rfc_id=c.rfc_id, direccion=c.direccion, uuid=c.uuid) }}" target="_blank">ver</a> ·
+          <a href="{{ url_for('cfdi_xml', rfc_id=c.rfc_id, direccion=c.direccion, uuid=c.uuid, descargar=1) }}">.xml</a>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="13" class="muted">No hay CFDIs con estos filtros.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if paginas > 1 %}
+  <div class="pager">
+    {% if page > 1 %}<a class="btn sec" href="{{ url_for('cfdis', p=page-1, **qs) }}">← Anterior</a>{% endif %}
+    <span class="muted">Página {{ page }} de {{ paginas }}</span>
+    {% if page < paginas %}<a class="btn sec" href="{{ url_for('cfdis', p=page+1, **qs) }}">Siguiente →</a>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

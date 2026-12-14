@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card"><h1>No se pudo completar la acción</h1><p>{{ mensaje }}</p>
+<a class="btn sec" href="{{ url_for('index') }}">Volver al inicio</a></div>
+{% endblock %}

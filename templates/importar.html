@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Importar · CFDI SAT{% endblock %}
+{% block body %}
+<h1>Importar XML o ZIP</h1>
+<div class="card">
+  <p class="muted" style="margin-top:0">Útil para CFDIs que ya tengas descargados del portal del SAT o de tu sistema de facturación. Se detecta si cada CFDI es emitido o recibido comparando su emisor/receptor con el RFC elegido; los repetidos se ignoran.</p>
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="row">
+      <div><label>RFC dueño de los CFDIs</label>
+        <select name="rfc_id" required>{% for r in lista %}<option value="{{ r.id }}">{{ r.rfc }}</option>{% endfor %}</select></div>
+      <div><label>Archivos (.xml o .zip)</label><input type="file" name="archivos" accept=".xml,.zip" multiple required></div>
+      <button {{ 'disabled' if not lista }}>Importar</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

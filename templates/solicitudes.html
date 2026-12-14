@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Solicitudes SAT · CFDI SAT{% endblock %}
+{% block head %}{% if activas %}<meta http-equiv="refresh" content="30">{% endif %}{% endblock %}
+{% block body %}
+<h1>Solicitudes al SAT</h1>
+<div class="card">
+  <form method="post" action="{{ url_for('solicitudes_verificar') }}" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button>Verificar ahora</button>
+    <span class="muted small">{{ activas }} en curso. Estados del SAT: 1 aceptada · 2 en proceso · 3 terminada · 4 error · 5 rechazada · 6 vencida (los paquetes duran 72 h).</span>
+  </form>
+</div>
+<div class="card scroll">
+  <table>
+    <thead><tr><th>#</th><th>RFC</th><th>Periodo</th><th>Rango</th><th>Estado SAT</th><th class="num">CFDIs</th><th>Mensaje</th><th>Última verificación</th></tr></thead>
+    <tbody>
+    {% for s in filas %}
+      <tr>
+        <td>{{ s.id }}</td><td>{{ s.rfc }}</td>
+        <td>{{ s.direccion|capitalize }} {{ '%04d-%02d'|format(s.anio, s.mes) }}</td>
+        <td class="small">{{ s.fecha_ini[:16]|replace('T',' ') }} → {{ s.fecha_fin[:16]|replace('T',' ') }}</td>
+        <td><span class="badge">{{ s.estado }}{{ ' · en curso' if not s.terminal else '' }}</span></td>
+        <td class="num">{{ s.num_cfdis }}</td>
+        <td class="small">{{ s.cod_estatus or '' }} {{ s.mensaje or '' }}</td>
+        <td class="small">{{ s.ultima_verificacion or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">Todavía no se ha hecho ninguna solicitud.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

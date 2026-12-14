@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}CFDI SAT{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body>
+<nav>
+  <b>CFDI · SAT</b>
+  {% set ep = request.endpoint %}
+  <a href="{{ url_for('index') }}" class="{{ 'on' if ep in ('index',) }}">Registro mensual</a>
+  <a href="{{ url_for('cfdis') }}" class="{{ 'on' if ep == 'cfdis' }}">CFDIs</a>
+  <a href="{{ url_for('solicitudes') }}" class="{{ 'on' if ep == 'solicitudes' }}">Solicitudes SAT</a>
+  <a href="{{ url_for('rfcs') }}" class="{{ 'on' if ep == 'rfcs' }}">RFC y e.firma</a>
+  <a href="{{ url_for('importar') }}" class="{{ 'on' if ep == 'importar' }}">Importar XML/ZIP</a>
+</nav>
+<main>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+  {% block body %}{% endblock %}
+</main>
+</body>
+</html>
