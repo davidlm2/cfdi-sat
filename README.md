@@ -49,6 +49,9 @@ Se abre el navegador en http://127.0.0.1:8765.
 - Si un mes excede el tope del SAT (código 5003), la app parte el rango a la mitad automáticamente.
 - Se piden CFDI con estado **Vigente**. Los cancelados no vienen en el XML de recibidos.
 
+## Interfaz
+Diseño con Bootstrap 5 (incluido en `static/vendor/`, no necesita internet). Tiene modo claro y oscuro con el botón de la luna/sol en la barra superior, se adapta a pantallas pequeñas, y en «CFDIs» los filtros avanzados se despliegan con «Más filtros».
+
 ## Pruebas
 ```
 python -m unittest discover -s tests -v
@@ -67,4 +70,5 @@ cfdi_parser.py  lectura de CFDI 3.2 / 3.3 / 4.0
 db.py           esquema SQLite, cifrado de contraseñas, filtros
 exporter.py     exportación ZIP / XML resumen / CSV
 templates/ static/ tests/
+static/vendor/  Bootstrap 5.3.3 y Bootstrap Icons 1.11.3 (MIT), incluidos: la interfaz funciona sin internet
 ```

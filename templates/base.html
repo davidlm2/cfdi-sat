@@ -1,27 +1,72 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-bs-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}CFDI SAT{% endblock %}</title>
+<script>
+  /* Tema claro/oscuro: se aplica antes de pintar para evitar el parpadeo. */
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem('tema'); } catch (e) {}
+    if (!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-bs-theme', t);
+  })();
+</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 {% block head %}{% endblock %}
 </head>
 <body>
-<nav>
-  <b>CFDI · SAT</b>
-  {% set ep = request.endpoint %}
-  <a href="{{ url_for('index') }}" class="{{ 'on' if ep in ('index',) }}">Registro mensual</a>
-  <a href="{{ url_for('cfdis') }}" class="{{ 'on' if ep == 'cfdis' }}">CFDIs</a>
-  <a href="{{ url_for('solicitudes') }}" class="{{ 'on' if ep == 'solicitudes' }}">Solicitudes SAT</a>
-  <a href="{{ url_for('rfcs') }}" class="{{ 'on' if ep == 'rfcs' }}">RFC y e.firma</a>
-  <a href="{{ url_for('importar') }}" class="{{ 'on' if ep == 'importar' }}">Importar XML/ZIP</a>
+{% set ep = request.endpoint %}
+<nav class="navbar navbar-expand-lg bg-body border-bottom sticky-top">
+  <div class="container-xxl">
+    <a class="navbar-brand fw-bold" href="{{ url_for('index') }}"><i class="bi bi-receipt-cutoff me-1"></i>CFDI · SAT</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-label="Menú">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="menu">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link {{ 'active fw-semibold' if ep == 'index' }}" href="{{ url_for('index') }}"><i class="bi bi-calendar3 me-1"></i>Registro mensual</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active fw-semibold' if ep == 'cfdis' }}" href="{{ url_for('cfdis') }}"><i class="bi bi-files me-1"></i>CFDIs</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active fw-semibold' if ep == 'solicitudes' }}" href="{{ url_for('solicitudes') }}"><i class="bi bi-cloud-arrow-down me-1"></i>Solicitudes SAT</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active fw-semibold' if ep == 'rfcs' }}" href="{{ url_for('rfcs') }}"><i class="bi bi-person-vcard me-1"></i>RFC y e.firma</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active fw-semibold' if ep == 'importar' }}" href="{{ url_for('importar') }}"><i class="bi bi-upload me-1"></i>Importar</a></li>
+      </ul>
+      <button id="tema" class="btn btn-sm btn-outline-secondary" type="button" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+        <i class="bi bi-moon-stars"></i>
+      </button>
+    </div>
+  </div>
 </nav>
-<main>
+
+<main class="container-xxl py-4">
   {% for cat, msg in get_flashed_messages(with_categories=true) %}
-    <div class="flash {{ cat }}">{{ msg }}</div>
+    {% set k = {'ok': 'success', 'error': 'danger', 'info': 'info'}.get(cat, 'secondary') %}
+    {% set ic = {'ok': 'check-circle', 'error': 'exclamation-triangle', 'info': 'info-circle'}.get(cat, 'info-circle') %}
+    <div class="alert alert-{{ k }} alert-dismissible fade show d-flex align-items-start gap-2" role="alert">
+      <i class="bi bi-{{ ic }}"></i><div>{{ msg }}</div>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+    </div>
   {% endfor %}
   {% block body %}{% endblock %}
 </main>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script>
+  (function () {
+    var root = document.documentElement, b = document.getElementById('tema');
+    function pinta() { b.firstElementChild.className = 'bi ' + (root.getAttribute('data-bs-theme') === 'dark' ? 'bi-sun' : 'bi-moon-stars'); }
+    b.addEventListener('click', function () {
+      var t = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-bs-theme', t);
+      try { localStorage.setItem('tema', t); } catch (e) {}
+      pinta();
+    });
+    pinta();
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) { new bootstrap.Tooltip(el); });
+  })();
+</script>
 </body>
 </html>

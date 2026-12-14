@@ -1,48 +1,55 @@
 {% extends "base.html" %}
 {% block title %}RFC y e.firma · CFDI SAT{% endblock %}
 {% block body %}
-<h1>RFC y e.firma</h1>
+<h1 class="h4 mb-3">RFC y e.firma</h1>
 
-<div class="card scroll">
-  <table>
-    <thead><tr><th>RFC</th><th>Nombre</th><th>Vigencia e.firma</th><th class="num">CFDIs</th><th>Estado</th><th></th></tr></thead>
-    <tbody>
-    {% for r in lista %}
-      <tr>
-        <td><b>{{ r.rfc }}</b></td><td>{{ r.nombre }}</td>
-        <td>{{ r.vigencia_hasta }} {% if r.vigencia_hasta < hoy %}<span class="badge" style="color:var(--err)">vencida</span>{% endif %}</td>
-        <td class="num">{{ r.n_cfdis }}</td>
-        <td>{{ 'Activo' if r.activo else 'Inactivo' }}</td>
-        <td>
-          <form class="inline" method="post" action="{{ url_for('rfc_activo', rfc_id=r.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="sec">{{ 'Desactivar' if r.activo else 'Activar' }}</button></form>
-          <form class="inline" method="post" action="{{ url_for('rfc_eliminar', rfc_id=r.id) }}"
-                onsubmit="return confirm('Se eliminará {{ r.rfc }} con su e.firma, su registro mensual y TODOS sus CFDIs guardados. ¿Continuar?')">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="danger">Eliminar</button></form>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="6" class="muted">Sin RFC todavía.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+<div class="card mb-3">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>RFC</th><th>Nombre</th><th>Vigencia e.firma</th><th class="num">CFDIs</th><th>Estado</th><th></th></tr></thead>
+      <tbody>
+      {% for r in lista %}
+        <tr>
+          <td class="fw-semibold">{{ r.rfc }}</td><td>{{ r.nombre }}</td>
+          <td>{{ r.vigencia_hasta }}
+            {% if r.vigencia_hasta < hoy %}<span class="badge text-bg-danger ms-1">vencida</span>{% endif %}</td>
+          <td class="num">{{ r.n_cfdis }}</td>
+          <td>{% if r.activo %}<span class="badge text-bg-success-subtle text-success-emphasis">Activo</span>{% else %}<span class="badge text-bg-secondary">Inactivo</span>{% endif %}</td>
+          <td class="text-end text-nowrap">
+            <form class="d-inline" method="post" action="{{ url_for('rfc_activo', rfc_id=r.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-secondary">{{ 'Desactivar' if r.activo else 'Activar' }}</button></form>
+            <form class="d-inline" method="post" action="{{ url_for('rfc_eliminar', rfc_id=r.id) }}"
+                  onsubmit="return confirm('Se eliminará {{ r.rfc }} con su e.firma, su registro mensual y TODOS sus CFDIs guardados. ¿Continuar?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-center text-secondary py-4">Sin RFC todavía. Agrega el primero abajo.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Agregar o actualizar un RFC</h2>
-  <form method="post" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="row">
-      <div><label>Certificado (.cer)</label><input type="file" name="cer" accept=".cer" required></div>
-      <div><label>Llave privada (.key)</label><input type="file" name="key" accept=".key" required></div>
-      <div><label>Contraseña de la e.firma</label><input type="password" name="password" required autocomplete="off"></div>
-      <div><label>Nombre / alias (opcional)</label><input name="nombre"></div>
-      <div><label>RFC (solo si el certificado no lo trae)</label><input name="rfc" maxlength="13" style="text-transform:uppercase"></div>
-      <button>Guardar</button>
+  <div class="card-header"><i class="bi bi-plus-circle me-1"></i>Agregar o actualizar un RFC</div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Certificado (.cer)</label><input class="form-control form-control-sm" type="file" name="cer" accept=".cer" required></div>
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Llave privada (.key)</label><input class="form-control form-control-sm" type="file" name="key" accept=".key" required></div>
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Contraseña de la e.firma</label><input class="form-control form-control-sm" type="password" name="password" required autocomplete="off"></div>
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Nombre o alias (opcional)</label><input class="form-control form-control-sm" name="nombre"></div>
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">RFC (solo si el certificado no lo trae)</label><input class="form-control form-control-sm text-uppercase" name="rfc" maxlength="13"></div>
+        <div class="col-12 col-xl-auto d-flex align-items-end"><button class="btn btn-primary"><i class="bi bi-save me-1"></i>Guardar</button></div>
+      </div>
+    </form>
+    <div class="alert alert-secondary small mt-3 mb-0">
+      <i class="bi bi-shield-lock me-1"></i>Se usa la <b>e.firma</b> (no el CSD). El RFC se lee del certificado. La contraseña se guarda cifrada en esta computadora (<code>data/secret.key</code>) para poder verificar y descargar en segundo plano; nada se envía a terceros, solo al SAT. Al eliminar un RFC se borra todo lo suyo.
     </div>
-  </form>
-  <p class="muted small" style="margin-bottom:0">Se usa la <b>e.firma</b> (no el CSD). El RFC se lee del certificado. La contraseña se guarda cifrada en esta computadora (archivo <code>data/secret.key</code>) para poder verificar y descargar en segundo plano; nada se envía a terceros, solo al SAT. Al eliminar un RFC se borra todo lo suyo.</p>
+  </div>
 </div>
 {% endblock %}

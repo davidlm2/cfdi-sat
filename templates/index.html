@@ -1,73 +1,125 @@
 {% extends "base.html" %}
 {% block title %}Registro mensual · CFDI SAT{% endblock %}
 {% block body %}
-<h1>Registro mensual {{ anio }}</h1>
-
-<div class="card">
-  <form method="get" class="row">
-    <div><label>Año</label>
-      <select name="anio" onchange="this.form.submit()">
-        {% for y in anios %}<option value="{{ y }}" {{ 'selected' if y == anio }}>{{ y }}</option>{% endfor %}
-      </select></div>
-    <span class="muted small">Cada celda muestra cuántos CFDIs hay guardados y su estado frente al SAT. Clic para ver el detalle.</span>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h4 m-0">Registro mensual <span class="text-secondary">{{ anio }}</span></h1>
+  <form method="get" class="d-flex align-items-center gap-2">
+    <label class="form-label m-0" for="anio">Año</label>
+    <select id="anio" name="anio" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+      {% for y in anios %}<option value="{{ y }}" {{ 'selected' if y == anio }}>{{ y }}</option>{% endfor %}
+    </select>
   </form>
 </div>
 
 {% if not rfcs %}
-  <div class="card">Aún no hay RFC registrados. <a href="{{ url_for('rfcs') }}">Agrega la e.firma de tu primer RFC</a>.</div>
+  <div class="card"><div class="card-body text-center py-5">
+    <i class="bi bi-person-vcard display-4 text-secondary"></i>
+    <p class="mt-3 mb-3">Aún no hay RFC registrados.</p>
+    <a class="btn btn-primary" href="{{ url_for('rfcs') }}"><i class="bi bi-plus-lg me-1"></i>Agregar la e.firma de tu primer RFC</a>
+  </div></div>
 {% else %}
-<div class="card scroll">
-  <table class="mx">
-    <thead><tr><th>RFC</th><th></th>{% for m in MESES %}<th style="text-align:center">{{ m }}</th>{% endfor %}</tr></thead>
-    <tbody>
-    {% for f in filas %}
-      <tr>
-        <td><b>{{ f.rfc.rfc }}</b>{% if loop.index0 % 2 == 0 %}<div class="muted small">{{ f.rfc.nombre }}</div>{% endif %}</td>
-        <td class="muted">{{ f.direccion|capitalize }}</td>
-        {% for c in f.celdas %}
-        <td class="c s-{{ c.estado }}" title="{{ ESTADOS[c.estado] }}{{ ' — ' ~ c.mensaje if c.mensaje }}">
-          <a href="{{ url_for('cfdis', rfc_id=f.rfc.id, direccion=f.direccion, anio=anio, mes=c.mes) }}">
-            {% if c.n %}<span class="n">{{ c.n }}</span><div class="t">${{ '{:,.0f}'.format(c.total or 0) }}</div>
-            {% else %}<span class="t">{{ ESTADOS[c.estado] if c.estado != 'pendiente' else '·' }}</span>{% endif %}
-          </a>
-        </td>
+
+{% set ns = namespace(n=0, total=0) %}
+{% for f in filas %}{% for c in f.celdas %}{% set ns.n = ns.n + c.n %}{% set ns.total = ns.total + (c.total or 0) %}{% endfor %}{% endfor %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body d-flex align-items-center gap-3">
+    <div class="icono bg-primary-subtle text-primary"><i class="bi bi-files"></i></div>
+    <div><div class="valor">{{ '{:,}'.format(ns.n) }}</div><div class="text-secondary small">CFDIs en {{ anio }}</div></div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body d-flex align-items-center gap-3">
+    <div class="icono bg-success-subtle text-success"><i class="bi bi-cash-stack"></i></div>
+    <div><div class="valor">${{ '{:,.0f}'.format(ns.total) }}</div><div class="text-secondary small">Suma total MXN</div></div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body d-flex align-items-center gap-3">
+    <div class="icono bg-info-subtle text-info"><i class="bi bi-person-vcard"></i></div>
+    <div><div class="valor">{{ rfcs|length }}</div><div class="text-secondary small">RFC activos</div></div></div></div></div>
+  <div class="col-6 col-lg-3"><div class="card kpi"><div class="card-body d-flex align-items-center gap-3">
+    <div class="icono bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></div>
+    <div><div class="valor">{{ activas }}</div><div class="text-secondary small">Periodos en curso</div></div></div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-borderless align-middle mx mb-0">
+        <thead><tr><th>RFC</th><th></th>{% for m in MESES %}<th class="text-center">{{ m }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for f in filas %}
+          <tr>
+            <td class="text-nowrap">{% if loop.index0 % 2 == 0 %}<div class="fw-semibold">{{ f.rfc.rfc }}</div><div class="text-secondary small text-truncate" style="max-width:170px">{{ f.rfc.nombre }}</div>{% endif %}</td>
+            <td class="text-secondary small">
+              {% if f.direccion == 'emitidos' %}<i class="bi bi-arrow-up-right me-1"></i>Emitidos{% else %}<i class="bi bi-arrow-down-left me-1"></i>Recibidos{% endif %}
+            </td>
+            {% for c in f.celdas %}
+            <td class="c s-{{ c.estado }}" data-bs-toggle="tooltip" title="{{ ESTADOS[c.estado] }}{{ ' — ' ~ c.mensaje if c.mensaje }}">
+              <a href="{{ url_for('cfdis', rfc_id=f.rfc.id, direccion=f.direccion, anio=anio, mes=c.mes) }}">
+                {% if c.n %}<span class="n">{{ c.n }}</span><span class="t">${{ '{:,.0f}'.format(c.total or 0) }}</span>
+                {% elif c.estado == 'pendiente' %}<span class="t">·</span>
+                {% elif c.estado in ('solicitado', 'en_cola') %}<span class="spinner-border spinner-border-sm text-warning" role="status"></span>
+                {% else %}<span class="t">{{ ESTADOS[c.estado] }}</span>{% endif %}
+              </a>
+            </td>
+            {% endfor %}
+          </tr>
         {% endfor %}
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+        </tbody>
+      </table>
+    </div>
+    <div class="leyenda small text-secondary mt-3 d-flex flex-wrap gap-3">
+      <span><i style="background:var(--bs-success-bg-subtle)"></i>Descargado</span>
+      <span><i style="background:var(--bs-info-bg-subtle)"></i>Importado</span>
+      <span><i style="background:var(--bs-warning-bg-subtle)"></i>En el SAT</span>
+      <span><i style="background:var(--bs-danger-bg-subtle)"></i>Error</span>
+      <span><i style="background:var(--bs-secondary-bg)"></i>Sin CFDIs</span>
+      <span><i style="border-style:dashed"></i>Pendiente</span>
+      <span class="ms-auto">Clic en una celda para ver su detalle</span>
+    </div>
+  </div>
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Descargar del SAT</h2>
-  <form method="post" action="{{ url_for('sync_post') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="anio" value="{{ anio }}">
-    <div class="row">
-      <div><label>RFC</label>
-        {% for r in rfcs %}<label class="chk"><input type="checkbox" name="rfc_id" value="{{ r.id }}" checked> {{ r.rfc }}</label>{% endfor %}
+  <div class="card-header"><i class="bi bi-cloud-arrow-down me-1"></i>Descargar del SAT</div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('sync_post') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="anio" value="{{ anio }}">
+      <div class="row g-3 align-items-end">
+        <div class="col-12 col-lg-4">
+          <div class="form-label">RFC</div>
+          {% for r in rfcs %}
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="rfc_id" value="{{ r.id }}" id="r{{ r.id }}" checked>
+              <label class="form-check-label" for="r{{ r.id }}" style="font-size:.9rem;color:inherit">{{ r.rfc }}</label></div>
+          {% endfor %}
+        </div>
+        <div class="col-12 col-md-4 col-lg-2">
+          <div class="form-label">Tipo</div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="direccion" value="emitidos" id="de" checked><label class="form-check-label" for="de" style="font-size:.9rem;color:inherit">Emitidos</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="direccion" value="recibidos" id="dr" checked><label class="form-check-label" for="dr" style="font-size:.9rem;color:inherit">Recibidos</label></div>
+        </div>
+        <div class="col-6 col-md-2 col-lg-1">
+          <label class="form-label">Del mes</label>
+          <select name="mes_desde" class="form-select form-select-sm">{% for m in MESES %}<option value="{{ loop.index }}">{{ m }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-6 col-md-2 col-lg-1">
+          <label class="form-label">Al mes</label>
+          <select name="mes_hasta" class="form-select form-select-sm">{% for m in MESES %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == mes_actual }}>{{ m }}</option>{% endfor %}</select>
+        </div>
+        <div class="col-12 col-md-4 col-lg-2">
+          <div class="form-check"><input class="form-check-input" type="checkbox" name="forzar" id="forzar"><label class="form-check-label" for="forzar" style="font-size:.85rem;color:inherit">Volver a solicitar meses ya descargados</label></div>
+        </div>
+        <div class="col-12 col-md-auto ms-lg-auto">
+          <button class="btn btn-primary w-100"><i class="bi bi-send me-1"></i>Solicitar al SAT ({{ anio }})</button>
+        </div>
       </div>
-      <div><label>Tipo</label>
-        <label class="chk"><input type="checkbox" name="direccion" value="emitidos" checked> Emitidos</label>
-        <label class="chk"><input type="checkbox" name="direccion" value="recibidos" checked> Recibidos</label>
-      </div>
-      <div><label>Del mes</label>
-        <select name="mes_desde">{% for m in MESES %}<option value="{{ loop.index }}">{{ m }}</option>{% endfor %}</select></div>
-      <div><label>Al mes</label>
-        <select name="mes_hasta">{% for m in MESES %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == mes_actual }}>{{ m }}</option>{% endfor %}</select></div>
-      <div><label class="chk"><input type="checkbox" name="forzar"> Volver a solicitar meses ya descargados</label></div>
-      <button>Solicitar al SAT ({{ anio }})</button>
-    </div>
-    <p class="muted small" style="margin-bottom:0">El SAT procesa cada solicitud de forma asíncrona (de minutos a varias horas). Deja la app abierta: verifica sola cada minuto y guarda los XML cuando estén listos. El SAT limita a 2 las solicitudes idénticas de por vida, así que usa «volver a solicitar» solo si hace falta.</p>
-  </form>
+      <div class="form-text mt-3"><i class="bi bi-info-circle me-1"></i>El SAT procesa cada solicitud de forma asíncrona (de minutos a varias horas). Deja la app abierta: verifica sola cada minuto y guarda los XML cuando estén listos. El SAT limita a 2 las solicitudes idénticas de por vida, así que usa «volver a solicitar» solo si hace falta.</div>
+    </form>
+  </div>
 </div>
 {% endif %}
 
 {% if activas %}
 <script>
 // Recarga sola mientras haya solicitudes en curso, salvo que estés editando el formulario.
-let tocado=false;document.addEventListener('input',()=>tocado=true);
-setTimeout(()=>{if(!tocado)location.reload()},30000);
+var tocado = false; document.addEventListener('input', function () { tocado = true; });
+setTimeout(function () { if (!tocado) location.reload(); }, 30000);
 </script>
 {% endif %}
 {% endblock %}
