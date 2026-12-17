@@ -85,8 +85,8 @@
         <div class="col-12 col-lg-4">
           <div class="form-label">RFC</div>
           {% for r in rfcs %}
-            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="rfc_id" value="{{ r.id }}" id="r{{ r.id }}" checked>
-              <label class="form-check-label" for="r{{ r.id }}" style="font-size:.9rem;color:inherit">{{ r.rfc }}</label></div>
+            <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="rfc_id" value="{{ r.id }}" id="r{{ r.id }}" {{ 'checked' if r.tiene_fiel else 'disabled' }}>
+              <label class="form-check-label" for="r{{ r.id }}" style="font-size:.9rem;color:inherit" {% if not r.tiene_fiel %}title="Sin e.firma: no se puede descargar"{% endif %}>{{ r.rfc }}{% if not r.tiene_fiel %} <span class="text-secondary small">(sin e.firma)</span>{% endif %}</label></div>
           {% endfor %}
         </div>
         <div class="col-12 col-md-4 col-lg-2">

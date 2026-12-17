@@ -10,7 +10,7 @@ import threading
 import webbrowser
 from datetime import datetime, timezone
 
-from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 import db
 import exporter
@@ -72,7 +72,7 @@ def index():
     hoy = datetime.now()
     anio = request.args.get("anio", type=int) or hoy.year
     conn = db.connect()
-    rfcs = conn.execute("SELECT * FROM rfcs WHERE activo=1 ORDER BY rfc").fetchall()
+    rfcs = conn.execute("SELECT id, rfc, nombre, (length(cer) > 0 AND length(key) > 0 AND length(pwd_enc) > 0) AS tiene_fiel FROM rfcs WHERE activo=1 ORDER BY rfc").fetchall()
     periodos = {(p["rfc_id"], p["direccion"], p["mes"]): p for p in conn.execute(
         "SELECT * FROM periodos WHERE anio=?", (anio,))}
     conteos = {(c["rfc_id"], c["direccion"], c["mes"]): c for c in conn.execute(
@@ -113,7 +113,13 @@ def sync_post():
         flash("Elige al menos un RFC y emitidos y/o recibidos.", "error")
         return redirect(url_for("index", anio=anio))
     conn = db.connect()
-    n = sync.programar(conn, rfc_ids, dirs, anio, meses, forzar=bool(request.form.get("forzar")))
+    con_fiel = {r["id"] for r in conn.execute("SELECT id FROM rfcs WHERE length(cer) > 0 AND length(key) > 0 "
+                                              "AND length(pwd_enc) > 0")}
+    omitidos = [i for i in rfc_ids if i not in con_fiel]
+    rfc_ids = [i for i in rfc_ids if i in con_fiel]
+    if omitidos:
+        flash("Se omitieron RFC sin e.firma: la descarga del SAT la necesita (la CIEC sola no basta).", "info")
+    n = sync.programar(conn, rfc_ids, dirs, anio, meses, forzar=bool(request.form.get("forzar"))) if rfc_ids else 0
     conn.close()
     if n:
         flash("Se encolaron %d periodos. El SAT puede tardar de minutos a varias horas; "
@@ -130,37 +136,108 @@ def sync_post():
 def rfcs():
     conn = db.connect()
     if request.method == "POST":
-        cer, key = request.files.get("cer"), request.files.get("key")
-        pwd = request.form.get("password", "")
-        if not cer or not key or not cer.filename or not key.filename or not pwd:
-            flash("Sube el .cer, el .key y escribe la contraseña de la e.firma.", "error")
-        else:
-            cer_bytes, key_bytes = cer.read(), key.read()
-            try:
-                fiel = Fiel(cer_bytes, key_bytes, pwd)
-                rfc = (fiel.rfc or request.form.get("rfc", "")).strip().upper()
-                if not RFC_RE.match(rfc):
-                    raise FielError("No se pudo leer el RFC del certificado; escríbelo en el campo RFC.")
-                if fiel.vigencia_hasta < datetime.now(timezone.utc):
-                    raise FielError("Esa e.firma está vencida (%s)." % fiel.vigencia_hasta.date())
-            except FielError as e:
-                flash(str(e), "error")
-            else:
-                conn.execute(
-                    "INSERT INTO rfcs (rfc, nombre, cer, key, pwd_enc, vigencia_hasta, creado) VALUES (?,?,?,?,?,?,?) "
-                    "ON CONFLICT(rfc) DO UPDATE SET nombre=excluded.nombre, cer=excluded.cer, key=excluded.key, "
-                    "pwd_enc=excluded.pwd_enc, vigencia_hasta=excluded.vigencia_hasta, activo=1",
-                    (rfc, request.form.get("nombre") or fiel.nombre, cer_bytes, key_bytes,
-                     db.encrypt_pwd(pwd), str(fiel.vigencia_hasta.date()), db.now_iso()))
-                conn.commit()
-                sync.forget_client(conn.execute("SELECT id FROM rfcs WHERE rfc=?", (rfc,)).fetchone()["id"])
-                flash("RFC %s guardado." % rfc, "ok")
+        _guardar_rfc(conn)
         conn.close()
         return redirect(url_for("rfcs"))
-    lista = conn.execute("SELECT r.*, (SELECT COUNT(*) FROM cfdis c WHERE c.rfc_id=r.id) AS n_cfdis "
-                         "FROM rfcs r ORDER BY rfc").fetchall()
+    lista = conn.execute(
+        "SELECT r.id, r.rfc, r.nombre, r.vigencia_hasta, r.activo, "
+        "(length(r.cer) > 0 AND length(r.key) > 0 AND length(r.pwd_enc) > 0) AS tiene_fiel, "
+        "(r.ciec_enc IS NOT NULL AND length(r.ciec_enc) > 0) AS tiene_ciec, "
+        "(SELECT COUNT(*) FROM cfdis c WHERE c.rfc_id=r.id) AS n_cfdis FROM rfcs r ORDER BY r.rfc").fetchall()
     conn.close()
     return render_template("rfcs.html", lista=lista, hoy=str(datetime.now().date()))
+
+
+def _guardar_rfc(conn):
+    """Alta o actualización de un RFC con e.firma y/o clave CIEC (al menos una)."""
+    cer, key = request.files.get("cer"), request.files.get("key")
+    pwd = request.form.get("password", "")
+    ciec = request.form.get("ciec", "").strip()
+    nombre = request.form.get("nombre", "").strip()
+    rfc_manual = request.form.get("rfc", "").strip().upper()
+    hay_cer = bool(cer and cer.filename)
+    hay_key = bool(key and key.filename)
+    hay_fiel = hay_cer or hay_key or bool(pwd)
+
+    if not hay_fiel and not ciec:
+        flash("Captura la clave CIEC, la e.firma (.cer, .key y contraseña), o ambas.", "error")
+        return
+    if hay_fiel and not (hay_cer and hay_key and pwd):
+        flash("Para guardar la e.firma sube el .cer, el .key y escribe su contraseña.", "error")
+        return
+
+    rfc, vigencia, cer_bytes, key_bytes, pwd_enc, fiel_nombre = "", None, None, None, None, ""
+    if hay_fiel:
+        cer_bytes, key_bytes = cer.read(), key.read()
+        try:
+            fiel = Fiel(cer_bytes, key_bytes, pwd)
+            rfc = (fiel.rfc or rfc_manual).strip().upper()
+            if not RFC_RE.match(rfc):
+                raise FielError("No se pudo leer el RFC del certificado; escríbelo en el campo RFC.")
+            if fiel.vigencia_hasta < datetime.now(timezone.utc):
+                raise FielError("Esa e.firma está vencida (%s)." % fiel.vigencia_hasta.date())
+        except FielError as e:
+            flash(str(e), "error")
+            return
+        vigencia, pwd_enc, fiel_nombre = str(fiel.vigencia_hasta.date()), db.encrypt_pwd(pwd), fiel.nombre
+    else:
+        rfc = rfc_manual
+        if not RFC_RE.match(rfc):
+            flash("Escribe el RFC (12 o 13 caracteres) para guardar solo la clave CIEC.", "error")
+            return
+
+    ciec_enc = db.encrypt_pwd(ciec) if ciec else None
+    existente = conn.execute("SELECT id FROM rfcs WHERE rfc=?", (rfc,)).fetchone()
+    if existente is None:
+        conn.execute(
+            "INSERT INTO rfcs (rfc, nombre, cer, key, pwd_enc, ciec_enc, vigencia_hasta, creado) VALUES (?,?,?,?,?,?,?,?)",
+            (rfc, nombre or fiel_nombre, cer_bytes or b"", key_bytes or b"", pwd_enc or b"", ciec_enc, vigencia,
+             db.now_iso()))
+        rfc_id = conn.execute("SELECT id FROM rfcs WHERE rfc=?", (rfc,)).fetchone()["id"]
+    else:
+        rfc_id = existente["id"]
+        if hay_fiel:
+            conn.execute("UPDATE rfcs SET cer=?, key=?, pwd_enc=?, vigencia_hasta=? WHERE id=?",
+                         (cer_bytes, key_bytes, pwd_enc, vigencia, rfc_id))
+        if ciec_enc:
+            conn.execute("UPDATE rfcs SET ciec_enc=? WHERE id=?", (ciec_enc, rfc_id))
+        if nombre or fiel_nombre:
+            conn.execute("UPDATE rfcs SET nombre=? WHERE id=?", (nombre or fiel_nombre, rfc_id))
+        conn.execute("UPDATE rfcs SET activo=1 WHERE id=?", (rfc_id,))
+    conn.commit()
+    sync.forget_client(rfc_id)
+    partes = (["e.firma"] if hay_fiel else []) + (["clave CIEC"] if ciec else [])
+    flash("RFC %s guardado (%s)." % (rfc, " y ".join(partes)), "ok")
+
+
+@app.post("/rfcs/<int:rfc_id>/claves")
+def rfc_claves(rfc_id):
+    """Devuelve las claves guardadas de un RFC (solo desde esta computadora, con token CSRF)."""
+    conn = db.connect()
+    r = conn.execute("SELECT rfc, pwd_enc, ciec_enc FROM rfcs WHERE id=?", (rfc_id,)).fetchone()
+    conn.close()
+    if r is None:
+        abort(404)
+
+    def abre(v):
+        try:
+            return db.decrypt_pwd(bytes(v)) if v else ""
+        except Exception:
+            return ""
+
+    resp = jsonify({"rfc": r["rfc"], "ciec": abre(r["ciec_enc"]), "fiel": abre(r["pwd_enc"])})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.post("/rfcs/<int:rfc_id>/ciec/borrar")
+def rfc_ciec_borrar(rfc_id):
+    conn = db.connect()
+    conn.execute("UPDATE rfcs SET ciec_enc=NULL WHERE id=?", (rfc_id,))
+    conn.commit()
+    conn.close()
+    flash("Clave CIEC eliminada.", "ok")
+    return redirect(url_for("rfcs"))
 
 
 @app.post("/rfcs/<int:rfc_id>/activo")

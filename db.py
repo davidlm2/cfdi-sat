@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS rfcs (
     cer BLOB NOT NULL,
     key BLOB NOT NULL,
     pwd_enc BLOB NOT NULL,
+    ciec_enc BLOB,
     vigencia_hasta TEXT,
     activo INTEGER NOT NULL DEFAULT 1,
     creado TEXT NOT NULL
@@ -102,6 +103,10 @@ def connect():
 def init_db():
     conn = connect()
     conn.executescript(SCHEMA)
+    # Migración: bases creadas antes de existir la clave CIEC.
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(rfcs)")}
+    if "ciec_enc" not in cols:
+        conn.execute("ALTER TABLE rfcs ADD COLUMN ciec_enc BLOB")
     conn.commit()
     conn.close()
 

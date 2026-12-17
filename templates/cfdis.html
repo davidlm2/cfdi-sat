@@ -107,7 +107,7 @@
         <tr>
           <td class="small text-nowrap">{{ c.fecha[:10] }}</td>
           <td class="small text-nowrap">{{ c.rfc_propio }}
-            <div>{% if c.direccion == 'emitidos' %}<span class="badge text-bg-primary-subtle text-primary-emphasis">Emitido</span>{% else %}<span class="badge text-bg-success-subtle text-success-emphasis">Recibido</span>{% endif %}</div></td>
+            <div>{% if c.direccion == 'emitidos' %}<span class="badge bg-primary-subtle text-primary-emphasis">Emitido</span>{% else %}<span class="badge bg-success-subtle text-success-emphasis">Recibido</span>{% endif %}</div></td>
           <td><span class="badge text-bg-secondary">{{ c.tipo_comprobante }}</span></td>
           <td class="small text-secondary">{{ c.complementos }}</td>
           <td>{{ c.emisor_nombre }}<div class="text-secondary small">{{ c.emisor_rfc }}</div></td>

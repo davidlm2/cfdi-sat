@@ -18,7 +18,7 @@ La primera vez crea un entorno virtual e instala `flask`, `requests`, `lxml` y `
 Se abre el navegador en http://127.0.0.1:8765.
 
 ## Uso
-1. **RFC y e.firma** → sube `.cer`, `.key` y contraseña. El RFC se lee del certificado. Repite por cada RFC.
+1. **RFC y claves** → guarda por cada RFC su **e.firma** (`.cer`, `.key` y contraseña; el RFC se lee del certificado) y/o su **clave CIEC**. Puedes dar solo una o las dos, y completar la otra después. «Ver claves» muestra las claves guardadas (se limpian al cerrar). La descarga del SAT usa **solo la e.firma**; la CIEC se guarda cifrada para tenerla a la mano, y un RFC sin e.firma aparece en el registro pero no se descarga.
 2. **Registro mensual** → elige RFC, emitidos/recibidos y rango de meses → *Solicitar al SAT*.
    El SAT responde de forma asíncrona (minutos a horas). Deja la app abierta: verifica sola cada minuto,
    descarga los paquetes y guarda los XML. Si la cierras, retoma al volver a abrirla.
@@ -36,7 +36,7 @@ Se abre el navegador en http://127.0.0.1:8765.
 - Todo vive en la carpeta `data/`: `cfdi.db` (SQLite), `secret.key` (llave que cifra las contraseñas) y
   `flask.secret`. **Respalda `data/` completa** y no la compartas: quien tenga `cfdi.db` + `secret.key` puede
   usar tus e.firmas.
-- La contraseña de cada e.firma se guarda cifrada (Fernet) para poder verificar y descargar en segundo plano.
+- La contraseña de cada e.firma y la CIEC se guardan cifradas (Fernet) para poder verificar y descargar en segundo plano.
 - La app solo acepta conexiones locales, protege los formularios contra CSRF y lee los XML sin resolver
   entidades externas.
 - *Eliminar* un RFC borra su e.firma, su registro mensual y todos sus CFDIs.

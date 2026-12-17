@@ -159,6 +159,46 @@ class E2E(unittest.TestCase):
         with self.assertRaises(CfdiError):
             parse_cfdi(xxe)
 
+    def test_4b_ciec_y_claves(self):
+        c = self.client
+        CIEC = "MiCiec123"
+        post = lambda data, files=None: c.post("/rfcs", data=dict(data, csrf_token=self.token(), **(files or {})),
+                                                content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+        self.assertIn("Captura la clave CIEC", post({}))                                  # formulario vacío
+        self.assertIn("Escribe el RFC", post({"ciec": CIEC}))                              # CIEC sin RFC
+        self.assertIn("Para guardar la e.firma", post({"password": "x"}))                  # e.firma incompleta
+        self.assertIn("RFC BBB020202BB2 guardado (clave CIEC)", post({"ciec": CIEC, "rfc": "bbb020202bb2"}))
+        conn = db.connect()
+        r = conn.execute("SELECT * FROM rfcs WHERE rfc='BBB020202BB2'").fetchone()
+        self.assertEqual(bytes(r["cer"]), b"")
+        self.assertNotIn(CIEC.encode(), bytes(r["ciec_enc"]))                              # cifrada en disco
+        conn.close()
+        # ver claves
+        j = c.post("/rfcs/%d/claves" % r["id"], data={"csrf_token": self.token()}).get_json()
+        self.assertEqual((j["ciec"], j["fiel"]), (CIEC, ""))
+        self.assertEqual(c.post("/rfcs/%d/claves" % r["id"]).status_code, 400)             # sin CSRF
+        self.assertEqual(c.post("/rfcs/999/claves", data={"csrf_token": self.token()}).status_code, 404)
+        # un RFC sin e.firma no se solicita al SAT
+        c.post("/sync", data={"csrf_token": self.token(), "rfc_id": str(r["id"]), "direccion": "emitidos",
+                              "anio": str(datetime.now().year), "mes_desde": "1", "mes_hasta": "1"})
+        conn = db.connect()
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM periodos WHERE rfc_id=?", (r["id"],)).fetchone()[0], 0)
+        conn.close()
+        # agregar CIEC a un RFC con e.firma NO borra la e.firma
+        self.assertIn("RFC %s guardado (clave CIEC)" % RFC, post({"ciec": "OtraCiec9", "rfc": RFC}))
+        j = c.post("/rfcs/1/claves", data={"csrf_token": self.token()}).get_json()
+        self.assertEqual((j["ciec"], j["fiel"]), ("OtraCiec9", PWD))
+        conn = db.connect()
+        self.assertGreater(len(conn.execute("SELECT cer FROM rfcs WHERE id=1").fetchone()[0]), 0)
+        conn.close()
+        # borrar solo la CIEC
+        c.post("/rfcs/1/ciec/borrar", data={"csrf_token": self.token()})
+        j = c.post("/rfcs/1/claves", data={"csrf_token": self.token()}).get_json()
+        self.assertEqual((j["ciec"], j["fiel"]), ("", PWD))
+        self.assertEqual(c.get("/").status_code, 200)
+        self.assertEqual(c.get("/rfcs").status_code, 200)
+        c.post("/rfcs/%d/eliminar" % r["id"], data={"csrf_token": self.token()})
+
     def test_5_eliminar_rfc_borra_todo(self):
         r = self.client.post("/rfcs/1/eliminar", data={"csrf_token": self.token()}, follow_redirects=True)
         self.assertEqual(r.status_code, 200)
@@ -166,6 +206,29 @@ class E2E(unittest.TestCase):
         for t in ("rfcs", "periodos", "solicitudes", "cfdis"):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM %s" % t).fetchone()[0], 0, t)
         conn.close()
+
+
+class Migracion(unittest.TestCase):
+    def test_base_antigua_sin_ciec(self):
+        """Una base creada antes de existir la CIEC se actualiza sin perder datos."""
+        import sqlite3
+        import subprocess
+        d = tempfile.mkdtemp(prefix="cfdi_mig_")
+        con = sqlite3.connect(os.path.join(d, "cfdi.db"))
+        con.execute("CREATE TABLE rfcs (id INTEGER PRIMARY KEY, rfc TEXT NOT NULL UNIQUE, nombre TEXT, cer BLOB NOT NULL, "
+                    "key BLOB NOT NULL, pwd_enc BLOB NOT NULL, vigencia_hasta TEXT, activo INTEGER NOT NULL DEFAULT 1, "
+                    "creado TEXT NOT NULL)")
+        con.execute("INSERT INTO rfcs (rfc,nombre,cer,key,pwd_enc,creado) VALUES ('AAA010101AAA','X',x'01',x'02',x'03','2026-01-01')")
+        con.commit()
+        con.close()
+        code = ("import db; db.init_db(); c = db.connect(); "
+                "print([r[1] for r in c.execute('PRAGMA table_info(rfcs)')]); "
+                "print(c.execute('SELECT rfc, ciec_enc FROM rfcs').fetchone()[:])")
+        out = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, %r);" % os.path.join(
+            os.path.dirname(__file__), "..") + code], env=dict(os.environ, CFDI_DATA_DIR=d), capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("ciec_enc", out.stdout)
+        self.assertIn("('AAA010101AAA', None)", out.stdout)
 
 
 if __name__ == "__main__":

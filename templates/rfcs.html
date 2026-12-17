@@ -1,32 +1,43 @@
 {% extends "base.html" %}
-{% block title %}RFC y e.firma · CFDI SAT{% endblock %}
+{% block title %}RFC y claves · CFDI SAT{% endblock %}
 {% block body %}
-<h1 class="h4 mb-3">RFC y e.firma</h1>
+<h1 class="h4 mb-3">RFC y claves</h1>
 
 <div class="card mb-3">
   <div class="table-responsive">
     <table class="table align-middle mb-0">
-      <thead><tr><th>RFC</th><th>Nombre</th><th>Vigencia e.firma</th><th class="num">CFDIs</th><th>Estado</th><th></th></tr></thead>
+      <thead><tr><th>RFC</th><th>Nombre</th><th>e.firma</th><th>CIEC</th><th class="num">CFDIs</th><th>Estado</th><th></th></tr></thead>
       <tbody>
       {% for r in lista %}
         <tr>
           <td class="fw-semibold">{{ r.rfc }}</td><td>{{ r.nombre }}</td>
-          <td>{{ r.vigencia_hasta }}
-            {% if r.vigencia_hasta < hoy %}<span class="badge text-bg-danger ms-1">vencida</span>{% endif %}</td>
+          <td class="text-nowrap">
+            {% if r.tiene_fiel %}
+              <span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check2"></i> Guardada</span>
+              <div class="small {{ 'text-danger' if r.vigencia_hasta and r.vigencia_hasta < hoy else 'text-secondary' }}">
+                {% if r.vigencia_hasta and r.vigencia_hasta < hoy %}Vencida el {% else %}Vence el {% endif %}{{ r.vigencia_hasta }}</div>
+            {% else %}<span class="badge text-bg-secondary">Sin e.firma</span>{% endif %}
+          </td>
+          <td>{% if r.tiene_ciec %}<span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check2"></i> Guardada</span>
+              {% else %}<span class="badge text-bg-secondary">Sin CIEC</span>{% endif %}</td>
           <td class="num">{{ r.n_cfdis }}</td>
-          <td>{% if r.activo %}<span class="badge text-bg-success-subtle text-success-emphasis">Activo</span>{% else %}<span class="badge text-bg-secondary">Inactivo</span>{% endif %}</td>
+          <td>{% if r.activo %}<span class="badge bg-success-subtle text-success-emphasis">Activo</span>{% else %}<span class="badge text-bg-secondary">Inactivo</span>{% endif %}</td>
           <td class="text-end text-nowrap">
+            {% if r.tiene_fiel or r.tiene_ciec %}
+            <button type="button" class="btn btn-sm btn-outline-primary btn-claves" data-id="{{ r.id }}" data-rfc="{{ r.rfc }}"
+                    data-bs-toggle="modal" data-bs-target="#modalClaves"><i class="bi bi-key me-1"></i>Ver claves</button>
+            {% endif %}
             <form class="d-inline" method="post" action="{{ url_for('rfc_activo', rfc_id=r.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn btn-sm btn-outline-secondary">{{ 'Desactivar' if r.activo else 'Activar' }}</button></form>
             <form class="d-inline" method="post" action="{{ url_for('rfc_eliminar', rfc_id=r.id) }}"
-                  onsubmit="return confirm('Se eliminará {{ r.rfc }} con su e.firma, su registro mensual y TODOS sus CFDIs guardados. ¿Continuar?')">
+                  onsubmit="return confirm('Se eliminará {{ r.rfc }} con sus claves, su registro mensual y TODOS sus CFDIs guardados. ¿Continuar?')">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+              <button class="btn btn-sm btn-outline-danger" title="Eliminar RFC"><i class="bi bi-trash"></i></button></form>
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="6" class="text-center text-secondary py-4">Sin RFC todavía. Agrega el primero abajo.</td></tr>
+        <tr><td colspan="7" class="text-center text-secondary py-4">Sin RFC todavía. Agrega el primero abajo.</td></tr>
       {% endfor %}
       </tbody>
     </table>
@@ -36,20 +47,109 @@
 <div class="card">
   <div class="card-header"><i class="bi bi-plus-circle me-1"></i>Agregar o actualizar un RFC</div>
   <div class="card-body">
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" autocomplete="off">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="row g-3">
-        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Certificado (.cer)</label><input class="form-control form-control-sm" type="file" name="cer" accept=".cer" required></div>
-        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Llave privada (.key)</label><input class="form-control form-control-sm" type="file" name="key" accept=".key" required></div>
-        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Contraseña de la e.firma</label><input class="form-control form-control-sm" type="password" name="password" required autocomplete="off"></div>
-        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Nombre o alias (opcional)</label><input class="form-control form-control-sm" name="nombre"></div>
-        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">RFC (solo si el certificado no lo trae)</label><input class="form-control form-control-sm text-uppercase" name="rfc" maxlength="13"></div>
-        <div class="col-12 col-xl-auto d-flex align-items-end"><button class="btn btn-primary"><i class="bi bi-save me-1"></i>Guardar</button></div>
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">RFC <span class="text-secondary">(obligatorio si solo das la CIEC)</span></label>
+          <input class="form-control form-control-sm text-uppercase" name="rfc" maxlength="13"></div>
+        <div class="col-12 col-md-6 col-xl-3"><label class="form-label">Nombre o alias (opcional)</label>
+          <input class="form-control form-control-sm" name="nombre"></div>
       </div>
+
+      <div class="row g-3 mt-1">
+        <div class="col-12 col-xl-4">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-key me-1"></i>Clave CIEC</div>
+            <label class="form-label">Contraseña CIEC del portal del SAT</label>
+            <div class="input-group input-group-sm">
+              <input class="form-control" type="password" name="ciec" id="ciec" autocomplete="new-password">
+              <button class="btn btn-outline-secondary" type="button" data-ver="ciec" title="Mostrar u ocultar"><i class="bi bi-eye"></i></button>
+            </div>
+            <div class="form-text">Se guarda cifrada. La descarga masiva del SAT <b>no usa la CIEC</b>; sirve para tenerla a la mano.</div>
+          </div>
+        </div>
+        <div class="col-12 col-xl-8">
+          <div class="border rounded-3 p-3 h-100">
+            <div class="fw-semibold mb-2"><i class="bi bi-shield-lock me-1"></i>e.firma (FIEL)</div>
+            <div class="row g-2">
+              <div class="col-12 col-md-4"><label class="form-label">Certificado (.cer)</label><input class="form-control form-control-sm" type="file" name="cer" accept=".cer"></div>
+              <div class="col-12 col-md-4"><label class="form-label">Llave privada (.key)</label><input class="form-control form-control-sm" type="file" name="key" accept=".key"></div>
+              <div class="col-12 col-md-4"><label class="form-label">Contraseña de la e.firma</label>
+                <div class="input-group input-group-sm">
+                  <input class="form-control" type="password" name="password" id="fielpwd" autocomplete="new-password">
+                  <button class="btn btn-outline-secondary" type="button" data-ver="fielpwd" title="Mostrar u ocultar"><i class="bi bi-eye"></i></button>
+                </div>
+              </div>
+            </div>
+            <div class="form-text">Es la que usa la descarga del SAT. El RFC se lee del certificado.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-3"><button class="btn btn-primary"><i class="bi bi-save me-1"></i>Guardar</button>
+        <span class="text-secondary small ms-2">Puedes guardar solo la CIEC, solo la e.firma o ambas. Si el RFC ya existe, solo se actualiza lo que captures.</span></div>
     </form>
     <div class="alert alert-secondary small mt-3 mb-0">
-      <i class="bi bi-shield-lock me-1"></i>Se usa la <b>e.firma</b> (no el CSD). El RFC se lee del certificado. La contraseña se guarda cifrada en esta computadora (<code>data/secret.key</code>) para poder verificar y descargar en segundo plano; nada se envía a terceros, solo al SAT. Al eliminar un RFC se borra todo lo suyo.
+      <i class="bi bi-shield-lock me-1"></i>Las claves se guardan <b>cifradas</b> en esta computadora (<code>data/cfdi.db</code>, con la llave en <code>data/secret.key</code>); nada se envía a terceros, solo al SAT al descargar. «Ver claves» las descifra en pantalla solo desde esta computadora. Los RFC sin e.firma aparecen en el registro pero no se pueden descargar.
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="modalClaves" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title h6"><i class="bi bi-key me-1"></i>Claves de <span id="mRfc" class="fw-bold"></span></h2>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body">
+      <div class="mb-3"><label class="form-label">Clave CIEC</label>
+        <div class="input-group"><input id="mCiec" class="form-control mono" readonly>
+          <button class="btn btn-outline-secondary" type="button" data-copiar="mCiec" title="Copiar"><i class="bi bi-clipboard"></i></button></div></div>
+      <div><label class="form-label">Contraseña de la e.firma</label>
+        <div class="input-group"><input id="mFiel" class="form-control mono" readonly>
+          <button class="btn btn-outline-secondary" type="button" data-copiar="mFiel" title="Copiar"><i class="bi bi-clipboard"></i></button></div></div>
+      <div id="mMsg" class="form-text mt-2"></div>
+    </div>
+    <div class="modal-footer justify-content-between">
+      <form id="mBorrar" method="post" onsubmit="return confirm('¿Eliminar la clave CIEC guardada?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-danger">Eliminar CIEC</button></form>
+      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+    </div>
+  </div></div>
+</div>
+
+<script>
+document.querySelectorAll('[data-ver]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var i = document.getElementById(b.dataset.ver);
+    i.type = i.type === 'password' ? 'text' : 'password';
+  });
+});
+var modal = document.getElementById('modalClaves');
+modal.addEventListener('show.bs.modal', function (ev) {
+  var btn = ev.relatedTarget, id = btn.dataset.id;
+  document.getElementById('mRfc').textContent = btn.dataset.rfc;
+  document.getElementById('mCiec').value = ''; document.getElementById('mFiel').value = '';
+  document.getElementById('mMsg').textContent = 'Descifrando…';
+  document.getElementById('mBorrar').action = '/rfcs/' + id + '/ciec/borrar';
+  var fd = new FormData(); fd.append('csrf_token', '{{ csrf_token() }}');
+  fetch('/rfcs/' + id + '/claves', { method: 'POST', body: fd, cache: 'no-store' })
+    .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+    .then(function (d) {
+      document.getElementById('mCiec').value = d.ciec || '';
+      document.getElementById('mFiel').value = d.fiel || '';
+      document.getElementById('mCiec').placeholder = d.ciec ? '' : '(no guardada)';
+      document.getElementById('mFiel').placeholder = d.fiel ? '' : '(no guardada)';
+      document.getElementById('mMsg').textContent = '';
+    }).catch(function () { document.getElementById('mMsg').textContent = 'No se pudieron leer las claves. Recarga la página.'; });
+});
+modal.addEventListener('hide.bs.modal', function () {   // no dejar claves en pantalla
+  document.getElementById('mCiec').value = ''; document.getElementById('mFiel').value = '';
+});
+document.querySelectorAll('[data-copiar]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var v = document.getElementById(b.dataset.copiar).value;
+    if (v && navigator.clipboard) navigator.clipboard.writeText(v);
+  });
+});
+</script>
 {% endblock %}

@@ -34,6 +34,8 @@ def forget_client(rfc_id):
 def get_client(conn, rfc_id) -> SatClient:
     if rfc_id not in _CLIENTS:
         r = conn.execute("SELECT * FROM rfcs WHERE id = ?", (rfc_id,)).fetchone()
+        if r is None or not r["cer"] or not r["key"] or not r["pwd_enc"]:
+            raise FielError("Este RFC no tiene e.firma guardada; la descarga del SAT la necesita.")
         fiel = Fiel(bytes(r["cer"]), bytes(r["key"]), db.decrypt_pwd(bytes(r["pwd_enc"])))
         _CLIENTS[rfc_id] = SatClient(fiel, r["rfc"])
     return _CLIENTS[rfc_id]
